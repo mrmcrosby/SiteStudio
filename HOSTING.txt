@@ -1,0 +1,76 @@
+SITE STUDIO WEB - HOW TO PUT IT ONLINE
+======================================
+
+The Site Studio Web folder is a complete static website. It has no server,
+database or build step to run on your host. Keep these files together:
+
+  index.html    app.js    app.css    bridge.js    icon.png    config.js
+  README.md     docs/     HOSTING.txt     .nojekyll
+
+QUICKEST: ANY STATIC HOST (Netlify Drop, Cloudflare Pages, Firebase, cPanel)
+---------------------------------------------------------------------------
+1. Unzip Site-Studio-Web-<version>.zip (or open the Site Studio Web folder).
+2. Upload the files INSIDE the folder to your host's public web folder.
+   Do not upload the folder itself as an extra level.
+3. Open the address your host gives you.
+
+Netlify Drop: go to https://app.netlify.com/drop and drag the Site Studio Web
+folder onto the page. No settings are needed.
+
+GITHUB PAGES
+------------
+1. Create a repository on GitHub (public, or private with GitHub Pages
+   available on your plan).
+2. On the repository page choose Add file > Upload files.
+3. Drag in the files inside Site Studio Web: index.html, app.js, app.css,
+   bridge.js, icon.png, config.js, .nojekyll. Commit the changes.
+4. Open Settings > Pages. Under Build and deployment choose:
+      Source: Deploy from a branch
+      Branch: main (or master) and folder: / (root)
+   Save.
+5. After a minute or two the site is at:
+      https://YOUR-USERNAME.github.io/YOUR-REPOSITORY/
+   The app uses relative paths, so it works in that subfolder too.
+
+Updates: run publish.ps1 on the PC, then upload the new files over the old ones
+in the repository or host. The version number is in the report at the bottom
+right ("Report a problem") and in the app's page title.
+
+WHAT STAYS PRIVATE
+------------------
+- Projects, images and uploaded fonts stay in the visitor's browser (IndexedDB
+  and project files they choose). Nothing is uploaded to your host.
+- Autosave is per browser and per device. Use Save to download a .gjs backup,
+  and Open to load one on another device.
+- The AI tab on the web cannot run the desktop app's local OpenCode helper.
+  Each user can connect an OpenAI-compatible AI endpoint, model and optional
+  API key in the AI panel; it is stored only in their browser.
+- To give every visitor the same AI without exposing a key, host a serverless
+  proxy (for example a Cloudflare Pages Function or Netlify Function) at
+  /api/ai that forwards an OpenAI-style request. Then edit config.js:
+      window.SITE_STUDIO_WEB_CONFIG = {
+        ai: { endpoint: "/api/ai", model: "your-model-id" }
+      };
+  config.js is public: never put an API key in it.
+
+SAVING AND EXPORTING
+--------------------
+- Save downloads a .gjs project (Chrome/Edge may ask where to put it).
+- Export > Website ZIP downloads every page, stylesheet and asset with
+  index.html at the top. Unzip it and upload it to any host, including GitHub
+  Pages via the same upload steps above.
+- Export > Single HTML file downloads just the current page with everything
+  inlined.
+- Projects saved in the desktop app open in the web app. An imported desktop
+  project whose images still point at local site-asset links needs those
+  images added again; normal uploaded images and fonts travel inside the file.
+
+TROUBLESHOOTING
+---------------
+- "Report a problem" in the bottom-right corner downloads a plain-text web
+  diagnostic report (version, browser, recent actions and errors; no page text
+  or keys). Send that file on when reporting an issue.
+- If autosave warns that browser storage is full, use Save to download the
+  project before closing the tab.
+- Use a modern browser (Chrome, Edge, Firefox or Safari) on a desktop-sized
+  window. The editor is not designed for phone screens.

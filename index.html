@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Site Studio</title>
+  <link rel="stylesheet" href="./app.css">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="site-studio-version" content="1.5.0">
+  <link rel="icon" type="image/png" href="./icon.png">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand">
+        <div class="logo">S</div>
+        <div class="brand-copy">
+          <div class="brand-name">Site Studio <span class="edition-badge hidden" id="edition-badge">WEB</span></div>
+          <div class="brand-sub">WYSIWYG website builder</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button class="tb" id="btn-new">New</button>
+        <button class="tb" id="btn-templates">Templates</button>
+        <div class="menu-wrap">
+          <button class="tb" id="btn-import">Import <span class="caret">▾</span></button>
+          <div class="dropdown" id="menu-import">
+            <button data-action="import-html"><strong>HTML file</strong><span>Edit a single web page</span></button>
+            <button data-action="import-folder"><strong>Website folder</strong><span>Import every page with its images &amp; CSS</span></button>
+          </div>
+        </div>
+        <button class="tb" id="btn-open">Open</button>
+        <button class="tb" id="btn-save">Save</button>
+        <div class="menu-wrap">
+          <button class="tb primary" id="btn-export">Export <span class="caret">▾</span></button>
+          <div class="dropdown align-right" id="menu-export">
+            <button data-action="export"><strong>Website folder</strong><span>All pages, styles and assets</span></button>
+            <button data-action="export-single"><strong>Single HTML file</strong><span>Current page only, everything inlined</span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toolbar right">
+        <button class="icon-btn" id="btn-undo" title="Undo (Ctrl+Z)">↶</button>
+        <button class="icon-btn" id="btn-redo" title="Redo (Ctrl+Shift+Z)">↷</button>
+        <div class="menu-wrap">
+          <button class="tb" id="btn-screen"><span id="screen-label">Fill canvas</span> <span class="caret">▾</span></button>
+          <div class="dropdown align-right screens-menu" id="menu-screen"></div>
+        </div>
+        <button class="tb" id="btn-code" title="Edit HTML and CSS">Code</button>
+        <button class="tb" id="btn-free" title="Place the selected element freely on this screen">Free position</button>
+        <button class="tb active" id="btn-ratio" title="Keep images at their aspect ratio while resizing">Lock ratio</button>
+        <button class="tb" id="btn-preview" title="Preview without editing controls">Preview</button>
+      </div>
+    </header>
+
+    <div id="workspace">
+      <aside class="side left">
+        <div class="side-tabs four">
+          <button class="side-tab active" data-panel="blocks">Blocks</button>
+          <button class="side-tab" data-panel="layers">Layers</button>
+          <button class="side-tab" data-panel="pages">Pages</button>
+          <button class="side-tab" data-panel="assets">Assets</button>
+        </div>
+
+        <div class="side-body no-pad" id="blocks-panel">
+          <div class="panel-pad">
+            <input id="block-search" class="search-input" type="search" placeholder="Search blocks…" spellcheck="false" />
+          </div>
+          <div id="blocks-container"></div>
+          <div id="blocks-empty" class="empty-note hidden">No blocks match that search.</div>
+        </div>
+
+        <div class="side-body hidden" id="layers-container"></div>
+
+        <div class="side-body hidden" id="pages-container">
+          <button id="btn-add-page" class="wide-btn">+ New page</button>
+          <div id="pages-list" class="pages-list"></div>
+          <div class="panel-section">
+            <div class="section-label">Page settings</div>
+            <label class="field"><span>Name</span><input id="page-name" spellcheck="false" /></label>
+            <label class="field"><span>File name</span><input id="page-slug" spellcheck="false" /></label>
+            <label class="field"><span>Browser title</span><input id="page-browser-title" spellcheck="false" /></label>
+            <div class="row-actions">
+              <button id="btn-dup-page" class="mini-btn">Duplicate</button>
+              <button id="btn-del-page" class="mini-btn danger">Delete</button>
+            </div>
+            <p class="hint">To link to a page, select a link on the canvas, then use <strong>Settings → Link to page</strong>.</p>
+          </div>
+        </div>
+
+        <div class="side-body hidden" id="assets-container">
+          <button id="btn-upload-asset" class="wide-btn">Upload images</button>
+          <input type="file" id="asset-file-input" accept="image/*" multiple hidden />
+          <div id="assets-grid" class="assets-grid"></div>
+          <p class="hint">Select something on the canvas, then click an image to place it inside. You can also drag images from your computer straight onto the page.</p>
+        </div>
+      </aside>
+
+      <div id="canvas-area">
+        <div id="gjs"></div>
+      </div>
+
+      <aside class="side right">
+        <div class="side-tabs four">
+          <button class="side-tab active" data-panel="styles">Style</button>
+          <button class="side-tab" data-panel="settings">Settings</button>
+          <button class="side-tab" data-panel="background">Background</button>
+          <button class="side-tab" data-panel="ai">AI</button>
+        </div>
+        <div class="side-body" id="styles-container"></div>
+        <div class="side-body hidden" id="settings-container">
+          <div id="traits-container"></div>
+          <div id="context-container" class="ctx"></div>
+        </div>
+
+        <div class="side-body hidden" id="background-container">
+          <div class="section-label">Selected element</div>
+          <div id="bg-target" class="bg-target">Nothing selected</div>
+
+          <div class="section-label" style="margin-top:16px">Colour</div>
+          <div class="bg-color-row">
+            <input type="color" id="bg-color" value="#ffffff" aria-label="Background colour" />
+            <input type="text" id="bg-color-hex" class="hex-input" value="#ffffff" spellcheck="false" aria-label="Background colour hex" />
+            <button id="bg-color-apply" class="mini-btn">Apply</button>
+          </div>
+
+          <div class="section-label" style="margin-top:16px">Image</div>
+          <button id="bg-image-choose" class="wide-btn">Choose image…</button>
+          <div class="row-actions">
+            <button id="bg-image-clear" class="mini-btn">Remove image</button>
+          </div>
+          <div id="bg-image-name" class="hint">No image background</div>
+
+          <div class="section-label" style="margin-top:16px">Gradient</div>
+          <div class="gradient-preview" id="bg-gradient-preview"></div>
+          <div class="gradient-presets">
+            <button data-grad="#6366f1,#22d3ee,135" style="background:linear-gradient(135deg,#6366f1,#22d3ee)" title="Indigo to cyan"></button>
+            <button data-grad="#f97316,#db2777,120" style="background:linear-gradient(120deg,#f97316,#db2777)" title="Sunset"></button>
+            <button data-grad="#10b981,#0f766e,160" style="background:linear-gradient(160deg,#10b981,#0f766e)" title="Forest"></button>
+            <button data-grad="#111827,#4b5563,135" style="background:linear-gradient(135deg,#111827,#4b5563)" title="Charcoal"></button>
+          </div>
+          <div class="two-col">
+            <label class="field"><span>From</span><input type="color" id="bg-grad-from" value="#6366f1" /></label>
+            <label class="field"><span>To</span><input type="color" id="bg-grad-to" value="#22d3ee" /></label>
+          </div>
+          <label class="field range-field"><span>Angle <b id="bg-grad-angle-label">135°</b></span><input type="range" id="bg-grad-angle" min="0" max="360" value="135" /></label>
+          <button id="bg-grad-apply" class="wide-btn">Apply gradient</button>
+
+          <div class="row-actions" style="margin-top:12px">
+            <button id="bg-clear" class="mini-btn danger">Clear background</button>
+          </div>
+          <p class="hint">Select a section, container or link on the canvas first. Images come from your Assets library.</p>
+        </div>
+
+        <div class="side-body hidden" id="ai-container">
+          <div class="section-label">AI assistant</div>
+          <label class="field" id="ai-desktop-model"><span>Free model</span>
+            <select id="ai-model">
+              <option value="opencode/deepseek-v4.1-flash-free">DeepSeek V4.1 Flash Free</option>
+              <option value="opencode/big-pickle">Big Pickle</option>
+              <option value="opencode/flint-40b-free">Flint 40B Free</option>
+              <option value="opencode/mimo-v2.6-flash-free">MiMo V2.6 Flash Free</option>
+              <option value="opencode/hy4-flash-free">Hy4 Flash Free</option>
+              <option value="opencode/nemotron-3.5-lightning-free">Nemotron 3.5 Lightning Free</option>
+            </select>
+          </label>
+
+          <div id="ai-web-config" class="ai-web-config hidden">
+            <p class="hint ai-web-hint">The web edition runs in your browser, so it cannot start the desktop AI helper. Connect any OpenAI-compatible AI service here. The connection is saved in this browser only.</p>
+            <label class="field"><span>AI endpoint</span>
+              <input id="ai-web-endpoint" type="text" placeholder="https://api.openai.com/v1/chat/completions or /api/ai" spellcheck="false" autocomplete="off" />
+            </label>
+            <label class="field"><span>Model</span>
+              <input id="ai-web-model" type="text" placeholder="Model ID from your AI provider" spellcheck="false" autocomplete="off" />
+            </label>
+            <label class="field"><span>API key (if your endpoint needs one)</span>
+              <input id="ai-web-key" type="password" placeholder="Stored only in this browser" autocomplete="off" />
+            </label>
+            <div class="row-actions">
+              <button id="ai-web-save" class="mini-btn" type="button">Save connection</button>
+            </div>
+            <div id="ai-web-state" class="hint">Not connected yet.</div>
+          </div>
+
+          <div class="section-label">Editing</div>
+          <div id="ai-context" class="bg-target">Whole page</div>
+
+          <label class="field"><span>Instruction</span>
+            <textarea id="ai-prompt" class="ai-prompt" placeholder="e.g. Add a pricing section, fix the hero spacing, make this text friendlier"></textarea>
+          </label>
+
+          <button id="ai-modify" class="wide-btn primary">Modify selection</button>
+          <div class="row-actions">
+            <button id="ai-create" class="mini-btn">Add section</button>
+            <button id="ai-remove" class="mini-btn danger">Remove selected</button>
+          </div>
+
+          <div id="ai-status" class="ai-status">Ready.</div>
+
+          <div id="ai-result-wrap" class="hidden">
+            <div class="section-label">AI result</div>
+            <pre id="ai-result" class="ai-result"></pre>
+            <div class="row-actions">
+              <button id="ai-apply" class="mini-btn">Keep changes</button>
+              <button id="ai-discard" class="mini-btn">Discard preview</button>
+            </div>
+          </div>
+
+          <p class="hint" id="ai-hint">Runs locally with a free OpenCode model. Internet required. Apply keeps the selected element and replaces its contents; Undo is available.</p>
+        </div>
+      </aside>
+    </div>
+
+    <footer id="statusbar">
+      <div class="status-left">
+        <span class="status-dot"></span>
+        <label for="page-title">Page</label>
+        <input id="page-title" value="Untitled page" spellcheck="false" />
+      </div>
+      <div class="status-right">
+        <span id="status-hint">Drag a block onto the canvas, or double-click text to edit it.</span>
+        <button id="btn-report-problem" class="status-link hidden" type="button">Report a problem</button>
+      </div>
+    </footer>
+  </div>
+
+  <div class="modal-backdrop hidden" id="templates-modal">
+    <div class="modal wide">
+      <div class="modal-head">
+        <div>
+          <h2>Start from a template</h2>
+          <p>Pick a layout for this page, then make it yours. Current page content will be replaced.</p>
+        </div>
+        <button class="modal-close" data-close="templates-modal">✕</button>
+      </div>
+      <div class="templates-grid" id="templates-grid"></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="code-modal">
+    <div class="modal wide code-modal">
+      <div class="modal-head">
+        <div>
+          <h2>Edit code</h2>
+          <p>Changes apply to the current page when you click Apply.</p>
+        </div>
+        <button class="modal-close" data-close="code-modal">✕</button>
+      </div>
+      <div class="code-tabs">
+        <button class="code-tab active" data-code="html">HTML</button>
+        <button class="code-tab" data-code="css">CSS</button>
+      </div>
+      <textarea id="code-html" spellcheck="false"></textarea>
+      <textarea id="code-css" spellcheck="false" class="hidden"></textarea>
+      <div class="modal-foot">
+        <button class="tb" data-close="code-modal">Cancel</button>
+        <button class="tb primary" id="code-apply">Apply changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="screen-modal">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <h2>Custom screen size</h2>
+          <p>Set a width and height for the canvas frame.</p>
+        </div>
+        <button class="modal-close" data-close="screen-modal">✕</button>
+      </div>
+      <div class="screen-form">
+        <label class="field"><span>Name</span><input id="screen-name" value="Custom" spellcheck="false" /></label>
+        <div class="two-col">
+          <label class="field"><span>Width (px)</span><input id="screen-width" type="number" min="240" max="7680" value="1280" /></label>
+          <label class="field"><span>Height (px)</span><input id="screen-height" type="number" min="240" max="7680" value="720" /></label>
+        </div>
+        <p class="hint">Leave height empty for a normal, full-height scrolling page. A height shows the page inside a fixed screen area.</p>
+      </div>
+      <div class="modal-foot">
+        <button class="tb" data-close="screen-modal">Cancel</button>
+        <button class="tb primary" id="screen-apply">Use this size</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-wrap" id="toast-wrap"></div>
+
+  <div class="loading hidden" id="loading">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loading-text">Working...</div>
+    </div>
+  </div>
+
+  <script src="./config.js"></script>
+  <script src="./bridge.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
