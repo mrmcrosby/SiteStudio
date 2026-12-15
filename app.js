@@ -64479,6 +64479,14 @@ ul{margin:0 0 1em;padding-left:1.2em}
   });
 
   // renderer/src/importsite.js
+  function isClassicScript(type2) {
+    const value = String(type2 || "").trim().toLowerCase();
+    return !value || value === "text/javascript" || value === "application/javascript" || value === "application/ecmascript" || value === "text/ecmascript";
+  }
+  function scriptBasename(ref) {
+    const value = String(ref || "").replace(/\\/g, "/").split(/[?#]/)[0];
+    return value.split("/").filter(Boolean).pop() || "script.js";
+  }
   function cleanRef(ref) {
     const trimmed = String(ref || "").trim();
     if (!trimmed) return "";
@@ -64625,33 +64633,82 @@ ul{margin:0 0 1em;padding-left:1.2em}
       const rewritten = rewriteCssUrls(element.getAttribute("style"), ctx);
       element.setAttribute("style", inlineVars(rewritten, vars));
     }
-    const scripts = Array.from(doc.querySelectorAll("script"));
-    if (scripts.length) warnings.push(`${scripts.length} script tag${scripts.length === 1 ? "" : "s"} not imported (scripts are left out of the canvas).`);
-    scripts.forEach((node) => node.remove());
-    let handlers = 0;
+    const scriptNodes = Array.from(doc.querySelectorAll("script"));
+    const scripts = [];
+    let scriptBytes = 0;
+    let scriptLimitWarned = false;
+    for (const node of scriptNodes) {
+      const type2 = node.getAttribute("type") || "";
+      const src2 = (node.getAttribute("src") || "").trim();
+      const inline = src2 ? "" : node.textContent || "";
+      if (!isClassicScript(type2)) {
+        if (src2 || inline.trim()) warnings.push(`Script not imported (unsupported type): ${src2 || "inline script"}`);
+        continue;
+      }
+      let code2 = "";
+      let name = "";
+      if (src2) {
+        if (REMOTE.test(src2) || /^(?:data|blob):/i.test(src2)) {
+          warnings.push(`External script not imported: ${src2}`);
+          continue;
+        }
+        const clean = cleanRef(src2);
+        if (!clean) continue;
+        const absolute = clean.startsWith("/") ? api.resolvePath(ctx.root, clean.replace(/^\/+/, "")) : api.resolvePath(ctx.baseDir, clean);
+        try {
+          code2 = await api.readText(absolute);
+        } catch {
+          warnings.push(`Missing script: ${src2}`);
+          continue;
+        }
+        name = scriptBasename(clean);
+      } else {
+        code2 = inline;
+        name = `inline-${scripts.length + 1}.js`;
+      }
+      if (!String(code2 || "").trim()) continue;
+      if (code2.length > SCRIPT_FILE_LIMIT) {
+        warnings.push(`Script too large to import (over ${Math.round(SCRIPT_FILE_LIMIT / 1024)} KB): ${src2 || name}`);
+        continue;
+      }
+      if (scripts.length >= SCRIPT_COUNT_LIMIT || scriptBytes + code2.length > SCRIPT_TOTAL_LIMIT) {
+        if (!scriptLimitWarned) {
+          warnings.push("Some scripts were skipped because the page reached its script limit.");
+          scriptLimitWarned = true;
+        }
+        continue;
+      }
+      scripts.push({ name, src: src2, code: code2 });
+      scriptBytes += code2.length;
+    }
+    scriptNodes.forEach((node) => node.remove());
     for (const element of Array.from(doc.querySelectorAll("*"))) {
       for (const attr of Array.from(element.attributes || [])) {
-        if (/^on/i.test(attr.name)) {
+        if (/^on[a-z]/i.test(attr.name)) {
+          const inertName = "data-ss-" + attr.name.toLowerCase();
+          if (!element.hasAttribute(inertName)) element.setAttribute(inertName, attr.value);
           element.removeAttribute(attr.name);
-          handlers++;
         }
       }
     }
-    if (handlers) warnings.push(`${handlers} inline event handler${handlers === 1 ? "" : "s"} removed.`);
     doc.querySelectorAll("base").forEach((node) => node.remove());
     const body = doc.body ? doc.body.innerHTML : String(html2 || "");
     return {
       body,
       css: inlineVars(cssChunks.join("\n\n").trim(), vars),
       title,
-      warnings
+      warnings,
+      scripts
     };
   }
-  var REMOTE, PROTOCOL, ATTRS;
+  var REMOTE, PROTOCOL, SCRIPT_FILE_LIMIT, SCRIPT_TOTAL_LIMIT, SCRIPT_COUNT_LIMIT, ATTRS;
   var init_importsite = __esm({
     "renderer/src/importsite.js"() {
       REMOTE = /^(?:https?:)?\/\//i;
       PROTOCOL = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i;
+      SCRIPT_FILE_LIMIT = 512 * 1024;
+      SCRIPT_TOTAL_LIMIT = 1536 * 1024;
+      SCRIPT_COUNT_LIMIT = 16;
       ATTRS = [
         ["img", "src"],
         ["img", "data-src"],
@@ -65066,6 +65123,45 @@ img{max-width:100%}
         });
         crashBreadcrumb("App started");
       }
+      function installRichButtonSupport(editor2) {
+        if (!editor2 || !editor2.Components) return;
+        try {
+          editor2.Components.addType("button", {
+            model: {
+              init() {
+                const children = this.components();
+                const models = children && children.models || [];
+                const only = models.length === 1 ? models[0] : null;
+                let label = "";
+                if (models.length === 0) {
+                  label = String(this.get("text") || "");
+                } else if (only && only.is && only.is("textnode")) {
+                  label = String(only.get("content") || "");
+                } else {
+                  try {
+                    const markup = typeof this.getInnerHTML === "function" ? this.getInnerHTML() : "";
+                    label = new DOMParser().parseFromString(markup || "", "text/html").body.textContent || "";
+                  } catch {
+                    label = "";
+                  }
+                }
+                label = label.replace(/\s+/g, " ").trim();
+                if (label) this.set("text", label, { silent: true });
+                if (models.length === 0 && label) this.components(label);
+                this.on("change:text", () => {
+                  const next = String(this.get("text") == null ? "" : this.get("text"));
+                  if (next !== label) {
+                    label = next;
+                    this.components(next);
+                  }
+                });
+              }
+            }
+          });
+        } catch (error) {
+          console.warn("Could not extend the button component", error);
+        }
+      }
       async function boot() {
         setupCrashReporting();
         if (api && api.ready) {
@@ -65127,6 +65223,7 @@ img{max-width:100%}
           toast("The editor failed to start: " + error.message, "error", 12e3);
           return;
         }
+        installRichButtonSupport(editor);
         if (IS_WEB && api.webStorageStore) {
           editor.StorageManager.add("local", {
             load: () => api.webStorageLoad ? api.webStorageLoad() : {},
@@ -66616,7 +66713,7 @@ ${html2}`);
         if (!first) first = editor.Pages.getMain();
         if (first) {
           editor.Pages.select(first);
-          first.set({ name: "Home", slug: "index", title: "Untitled page" });
+          first.set({ name: "Home", slug: "index", title: "Untitled page", siteScripts: [] });
           editor.setComponents("");
           editor.setStyle(BASE_CSS);
         }
@@ -66803,8 +66900,9 @@ ${html2}`);
         const pages2 = editor.Pages.getAll();
         const base = page.getName() || "Page";
         const name = `${base} copy`;
+        const inheritedScripts = Array.isArray(page.get("siteScripts")) ? page.get("siteScripts").map((script) => ({ ...script })) : [];
         const copy = editor.Pages.add(
-          { name, slug: uniqueSlug(name, pages2), title: pageTitle(page), component: html2, styles: css },
+          { name, slug: uniqueSlug(name, pages2), title: pageTitle(page), component: html2, styles: css, siteScripts: inheritedScripts },
           { select: true }
         );
         renderPages();
@@ -68608,6 +68706,7 @@ ${html2}`);
           fitCanvasSoon();
           if (page) {
             page.set("title", template.id === "blank" ? pageTitle(page) : template.name);
+            page.set("siteScripts", []);
           }
           syncTitleInput();
           renderPages();
@@ -68718,7 +68817,8 @@ ${html2}`);
               ...page,
               body: rewriteImportedLinks(parsed.body, api.dirname(page.file), root, linkMap),
               css: parsed.css,
-              title: parsed.title || page.name
+              title: parsed.title || page.name,
+              scripts: Array.isArray(parsed.scripts) ? parsed.scripts : []
             });
             if (parsed.warnings && parsed.warnings.length) warnings.push(...parsed.warnings);
           }
@@ -68733,7 +68833,12 @@ ${html2}`);
           let home = editor.Pages.getAll()[0];
           if (!home) home = editor.Pages.add({ name: "Home", slug: "index", title: "Home" }, { select: true });
           editor.Pages.select(home);
-          home.set({ name: imported[0].name, slug: "index", title: imported[0].title });
+          home.set({
+            name: imported[0].name,
+            slug: "index",
+            title: imported[0].title,
+            siteScripts: imported[0].scripts || []
+          });
           editor.setStyle(imported[0].css || "");
           editor.setComponents(imported[0].body || "");
           for (let index2 = 1; index2 < imported.length; index2++) {
@@ -68743,7 +68848,8 @@ ${html2}`);
                 slug: imported[index2].slug,
                 title: imported[index2].title,
                 component: imported[index2].body,
-                styles: imported[index2].css
+                styles: imported[index2].css,
+                siteScripts: imported[index2].scripts || []
               },
               { select: false }
             );
@@ -68755,7 +68861,12 @@ ${html2}`);
           syncTitleInput();
           fitCanvasSoon();
           await persistSessionNow("Imported website folder");
-          toast(`Imported ${imported.length} page${imported.length === 1 ? "" : "s"} from ${api.basename(root)}.`, "ok", 6500);
+          const pagesWithScripts = imported.filter((entry) => entry.scripts.length).length;
+          toast(
+            `Imported ${imported.length} page${imported.length === 1 ? "" : "s"} from ${api.basename(root)}.` + (pagesWithScripts ? ` JavaScript included for Preview and export.` : ""),
+            "ok",
+            6500
+          );
           if (warnings.length) toast(warnings[0], "warn", 9e3);
         } catch (error) {
           console.error("Site import failed", error);
@@ -68817,10 +68928,18 @@ ${html2}`);
           editor.setDevice("fit");
           fitCanvasSoon();
           const page = selectedPage();
-          if (page) page.set("title", imported.title || pageTitle(page));
+          if (page) {
+            page.set("title", imported.title || pageTitle(page));
+            page.set("siteScripts", Array.isArray(imported.scripts) ? imported.scripts : []);
+          }
           syncTitleInput();
           renderPages();
-          toast("Imported " + api.basename(file), "ok", 5e3);
+          const singleScriptCount = Array.isArray(imported.scripts) ? imported.scripts.length : 0;
+          toast(
+            "Imported " + api.basename(file) + (singleScriptCount ? " with JavaScript for Preview and export." : ""),
+            "ok",
+            5e3
+          );
           crashBreadcrumb("Imported page: " + api.basename(file));
           await persistSessionNow("Imported HTML file");
           if (imported.warnings && imported.warnings.length) {
@@ -68833,18 +68952,44 @@ ${html2}`);
           hideLoading();
         }
       }
-      async function collectPagesData() {
+      function restoreImportedHandlers(html2) {
+        return String(html2 || "").replace(/\sdata-ss-(on[a-z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi, (_match, name, doubleQuoted, singleQuoted) => {
+          const value = doubleQuoted != null ? doubleQuoted : singleQuoted != null ? singleQuoted : "";
+          return ` ${name}="${value.replace(/"/g, "&quot;")}"`;
+        });
+      }
+      var MAX_PAGE_SCRIPTS = 16;
+      var MAX_SCRIPT_CHARS = 512 * 1024;
+      var MAX_PAGE_SCRIPT_CHARS = 1536 * 1024;
+      function sanitizePageScripts(raw) {
+        if (!Array.isArray(raw)) return [];
+        const scripts = [];
+        let total = 0;
+        for (const item of raw) {
+          if (!item || typeof item !== "object") continue;
+          const code2 = String(item.code == null ? "" : item.code);
+          if (!code2.trim() || code2.length > MAX_SCRIPT_CHARS) continue;
+          if (scripts.length >= MAX_PAGE_SCRIPTS || total + code2.length > MAX_PAGE_SCRIPT_CHARS) break;
+          const name = String(item.name || "script.js").replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 80) || "script.js";
+          scripts.push({ name, src: String(item.src || "").slice(0, 500), code: code2 });
+          total += code2.length;
+        }
+        return scripts;
+      }
+      async function collectPagesData(restoreHandlers = false) {
         const pages2 = editor.Pages.getAll();
         const selected = editor.Pages.getSelected();
         const result = [];
         for (const page of pages2) {
           editor.Pages.select(page);
           await nextFrame();
+          const html2 = pageHtml();
           result.push({
             filename: pageFileName(page),
             title: pageTitle(page),
-            html: pageHtml(),
-            css: (editor.getCss() || "") + "\n" + ANIMATION_CSS + "\n" + RESPONSIVE_LOGO_CSS
+            html: restoreHandlers ? restoreImportedHandlers(html2) : html2,
+            css: (editor.getCss() || "") + "\n" + ANIMATION_CSS + "\n" + RESPONSIVE_LOGO_CSS,
+            scripts: sanitizePageScripts(page.get("siteScripts"))
           });
         }
         if (selected) editor.Pages.select(selected);
@@ -68867,7 +69012,7 @@ ${html2}`);
         try {
           const pagesAll = editor.Pages.getAll();
           const selectedIndex = Math.max(0, pagesAll.indexOf(editor.Pages.getSelected()));
-          const pages2 = await collectPagesData();
+          const pages2 = await collectPagesData(true);
           const payloadPages = mode === "single" ? [pages2[selectedIndex]] : pages2;
           const result = await api.exportSite({
             pages: payloadPages,
@@ -69041,8 +69186,49 @@ ${html2}`);
         $("#code-html").classList.toggle("hidden", which !== "html");
         $("#code-css").classList.toggle("hidden", which !== "css");
       }
+      var PREVIEW_BRIDGE_SCRIPT = [
+        "(function(){",
+        "  function memoryStorage(){ var data = {}; return { getItem: function(key){ key = String(key); return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null; }, setItem: function(key, value){ data[String(key)] = String(value); }, removeItem: function(key){ delete data[String(key)]; }, clear: function(){ data = {}; }, key: function(index){ var keys = Object.keys(data); return index >= 0 && index < keys.length ? keys[index] : null; }, get length(){ return Object.keys(data).length; } }; }",
+        '  ["localStorage", "sessionStorage"].forEach(function(name){ try { void window[name].length; } catch (error) { try { Object.defineProperty(window, name, { value: memoryStorage(), configurable: true }); } catch (ignored) {} } });',
+        '  document.addEventListener("click", function(event){',
+        '    var anchor = event.target && event.target.closest ? event.target.closest("a") : null;',
+        "    if (!anchor) return;",
+        '    var href = String(anchor.getAttribute("href") || "").trim();',
+        '    if (!href || href.charAt(0) === "#") return;',
+        "    if (/^javascript:/i.test(href)) { event.preventDefault(); return; }",
+        "    event.preventDefault();",
+        '    try { parent.postMessage({ source: "site-studio-preview", type: "navigate", href: href }, "*"); } catch (ignored) {}',
+        "  }, true);",
+        "})();"
+      ].join("\n");
+      function previewSafeHtml(html2) {
+        const source = String(html2 || "");
+        try {
+          const doc = new DOMParser().parseFromString(`<body>${source}</body>`, "text/html");
+          doc.body.querySelectorAll("script, base").forEach((node) => node.remove());
+          for (const element of Array.from(doc.body.querySelectorAll("*"))) {
+            for (const attr of Array.from(element.attributes || [])) {
+              if (/^on/i.test(attr.name)) {
+                element.removeAttribute(attr.name);
+              } else if (/^(href|src|action|formaction|srcdoc|xlink:href)$/i.test(attr.name) && /^\s*(?:javascript|vbscript):/i.test(attr.value)) {
+                element.removeAttribute(attr.name);
+              }
+            }
+          }
+          return restoreImportedHandlers(doc.body.innerHTML);
+        } catch {
+          return restoreImportedHandlers(
+            source.replace(/<script\b[\s\S]*?<\/script\s*>/gi, "").replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+          );
+        }
+      }
+      function inlineScriptTag(code2) {
+        return "<script>" + String(code2 || "").replace(/<\/script/gi, "<\\/script") + "<\/script>";
+      }
       function buildPreviewDocument(page) {
-        return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtmlApi(page.title || "Preview")}</title><style>` + (page.css || "") + "</style></head><body>" + (page.html || "") + "</body></html>";
+        const scripts = sanitizePageScripts(page && page.scripts);
+        const scriptMarkup = inlineScriptTag(PREVIEW_BRIDGE_SCRIPT) + scripts.map((script) => inlineScriptTag(script.code)).join("");
+        return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtmlApi(page.title || "Preview")}</title><style>` + (page.css || "") + "</style></head><body>" + previewSafeHtml(page.html || "") + scriptMarkup + "</body></html>";
       }
       async function openPreview() {
         if (!editor || previewOpening) return;
@@ -69065,14 +69251,32 @@ ${html2}`);
           frame.id = "preview-frame";
           frame.className = "preview-frame";
           frame.title = "Website preview";
-          frame.setAttribute("sandbox", "allow-same-origin allow-forms");
+          const usesSiteScripts = pages2.some((page) => sanitizePageScripts(page.scripts).length > 0);
+          frame.setAttribute("sandbox", usesSiteScripts ? "allow-scripts allow-forms" : "allow-same-origin allow-forms");
           const stage = document.createElement("div");
           stage.className = "preview-stage";
           const shell = document.createElement("div");
           shell.className = "preview-shell";
           shell.appendChild(frame);
           stage.appendChild(shell);
-          previewState = { map, current: start, stack: [], frame, shell, width: screenWidthPx(), scale: 1 };
+          const onPreviewMessage = (event) => {
+            if (!previewState || !previewState.frame || event.source !== previewState.frame.contentWindow) return;
+            const data = event.data;
+            if (!data || data.source !== "site-studio-preview" || data.type !== "navigate") return;
+            handlePreviewHref(String(data.href || ""));
+          };
+          previewState = {
+            map,
+            current: start,
+            stack: [],
+            frame,
+            shell,
+            width: screenWidthPx(),
+            scale: 1,
+            usesSiteScripts,
+            messageHandler: onPreviewMessage
+          };
+          window.addEventListener("message", onPreviewMessage);
           crashBreadcrumb("Preview opened");
           const back = document.createElement("button");
           back.className = "preview-back";
@@ -69199,7 +69403,12 @@ ${html2}`);
         if (back) back.disabled = previewState.stack.length === 0;
       }
       function attachPreviewLinks(frame, map) {
-        const doc = frame.contentDocument;
+        let doc = null;
+        try {
+          doc = frame.contentDocument;
+        } catch {
+          return;
+        }
         if (!doc || doc.__siteStudioPreview) return;
         doc.__siteStudioPreview = true;
         doc.addEventListener("click", (event) => {
@@ -69216,21 +69425,38 @@ ${html2}`);
             api.openExternal(href);
             return;
           }
-          const clean = href.split("#")[0].split("?")[0].replace(/^\.?\//, "");
-          const target = map.get(clean) || map.get(clean.replace(/^\//, ""));
           event.preventDefault();
-          if (target) {
-            renderPreviewPage(target, true);
-          } else {
-            toast("That link is not a page in this project.", "warn", 3500);
-          }
+          handlePreviewHref(href);
         });
+      }
+      function handlePreviewHref(href) {
+        if (!previewState) return;
+        const value = String(href || "").trim();
+        if (!value) return;
+        if (/^(https?:|mailto:|tel:)/i.test(value)) {
+          api.openExternal(value);
+          return;
+        }
+        let clean = value.split("#")[0].split("?")[0].replace(/^\.?\//, "");
+        try {
+          clean = decodeURIComponent(clean);
+        } catch {
+        }
+        const target = previewState.map.get(clean) || previewState.map.get(clean.replace(/^\//, ""));
+        if (target) {
+          renderPreviewPage(target, true);
+        } else {
+          toast("That link is not a page in this project.", "warn", 3500);
+        }
       }
       function closePreview() {
         const overlay = $("#preview-overlay");
         if (overlay) overlay.remove();
         if (previewState && previewState.resize) {
           window.removeEventListener("resize", previewState.resize);
+        }
+        if (previewState && previewState.messageHandler) {
+          window.removeEventListener("message", previewState.messageHandler);
         }
         previewState = null;
         document.body.classList.remove("previewing");

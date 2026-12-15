@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.5.1" src="https://img.shields.io/badge/version-1.5.1-6366f1">
+  <img alt="Version 1.5.2" src="https://img.shields.io/badge/version-1.5.2-6366f1">
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs-in%20the%20browser-0ea5e9">
   <img alt="Static hosting" src="https://img.shields.io/badge/hosting-static-10b981">
 </p>
@@ -25,6 +25,7 @@ This repository is the **web edition** of Site Studio: a complete static site wi
 - Edit text, colours, spacing, backgrounds, images and navigation visually.
 - Upload images and fonts.
 - Build multiple linked pages.
+- Import a website folder or HTML file with its stylesheets, images and local JavaScript. Imported scripts are kept out of the editing canvas, run in an isolated Preview, and are included in exports.
 - Preview at desktop, tablet and phone widths.
 - Export a ready-to-host website as a ZIP, or a single HTML file.
 
@@ -136,6 +137,8 @@ No user projects, images or fonts are uploaded to this repository. They stay in 
 
 **The page looks different after export.** Export the complete **Website ZIP** rather than the single HTML file if the site has several pages or local assets.
 
+**You still see an older version after updating GitHub Pages.** GitHub Pages and browsers cache files for a few minutes. Hard-refresh once with `Ctrl+F5`; later updates use versioned file links so they load fresh after the page refreshes.
+
 **Something breaks.** Click **Report a problem** in the bottom-right corner. It downloads a plain-text report with the version, browser, recent actions and errors. Page text, project files, images and AI keys are not included.
 
 ## Browser support
@@ -159,4 +162,4 @@ Both editions share the same version and feature updates. The desktop build is d
 - [fflate](https://github.com/101arrowz/fflate) for building website ZIP files in the browser.
 - Google Fonts for the optional web font list.
 
-Site Studio Web is version **1.5.1**.
+Site Studio Web is version **1.5.2**.

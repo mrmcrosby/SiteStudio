@@ -986,11 +986,23 @@
           });
         }
         function rankHtmlPath(relative) {
-          const lower = relative.toLowerCase();
-          const base = basename(lower);
-          if (!lower.includes("/") && /^index\.html?$/.test(base)) return "0-" + lower;
-          if (!lower.includes("/")) return "1-" + lower;
-          return "2-" + lower;
+          const parts = String(relative || "").replace(/\\/g, "/").split("/").filter(Boolean).slice(1);
+          const depth = String(Math.max(0, parts.length - 1)).padStart(2, "0");
+          const base = (parts[parts.length - 1] || "").toLowerCase();
+          const isIndex = /^index\.html?$/.test(base) ? "0" : "1";
+          return depth + "-" + isIndex + "-" + parts.join("/").toLowerCase();
+        }
+        function commonDirOf(relatives) {
+          const toParts = (relative) => String(relative || "").replace(/\\/g, "/").split("/").filter(Boolean).slice(0, -1);
+          let common = toParts(relatives[0]);
+          for (const relative of relatives.slice(1)) {
+            const dir = toParts(relative);
+            while (common.length && !(dir.length >= common.length && common.every((part, index) => part.toLowerCase() === dir[index].toLowerCase()))) {
+              common.pop();
+            }
+            if (!common.length) break;
+          }
+          return common;
         }
         async function prepareFolder(fileList) {
           const entries = [];
@@ -1012,12 +1024,19 @@
           if (!entries.length) return { error: "That folder did not contain any readable files." };
           const firstParts = entries[0].relative.split("/").filter(Boolean);
           const top = firstParts.length > 1 ? firstParts[0] : entries[0].relative.replace(/\.html?$/i, "");
-          state.importLabel = top || "website";
           const htmlEntries = entries.filter((entry) => /\.html?$/i.test(entry.relative)).filter((entry) => {
             const depth = entry.relative.split("/").filter(Boolean).length - (firstParts.length > 1 ? 2 : 1);
             return depth <= 5;
-          }).sort((a, b) => rankHtmlPath(a.relative.replace(/^[^/]+\//, "")).localeCompare(rankHtmlPath(b.relative.replace(/^[^/]+\//, "")))).slice(0, 250);
-          const root = top ? "/" + top : "/";
+          }).sort((a, b) => rankHtmlPath(a.relative).localeCompare(rankHtmlPath(b.relative))).slice(0, 250);
+          let root = top ? "/" + top : "/";
+          if (htmlEntries.length) {
+            const common = commonDirOf(htmlEntries.map((entry) => entry.relative));
+            if (common.length) {
+              root = "/" + common.join("/");
+              state.importLabel = common[common.length - 1];
+            }
+          }
+          if (!state.importLabel) state.importLabel = top || "website";
           if (!htmlEntries.length) return { error: "No .html files were found in that folder.", root };
           const assetPattern = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg|ico|woff2?|ttf|otf|eot|mp4|webm|ogv|mp3|wav|ogg|pdf)$/i;
           let loadedBytes = 0;
@@ -1159,15 +1178,53 @@
               html: String(page.html || ""),
               css: String(page.css || ""),
               title: page.title || "Untitled page",
-              filename
+              filename,
+              scripts: normalizeScripts(page.scripts)
             };
           });
         }
-        function buildDocument({ title, css, html, mode, cssHref }) {
+        const MAX_PAGE_SCRIPTS = 16;
+        const MAX_SCRIPT_CHARS = 512 * 1024;
+        const MAX_PAGE_SCRIPT_CHARS = 1536 * 1024;
+        function normalizeScripts(raw) {
+          if (!Array.isArray(raw)) return [];
+          const scripts = [];
+          let total = 0;
+          for (const item of raw) {
+            if (!item || typeof item !== "object") continue;
+            const code = String(item.code == null ? "" : item.code);
+            if (!code.trim() || code.length > MAX_SCRIPT_CHARS) continue;
+            if (scripts.length >= MAX_PAGE_SCRIPTS || total + code.length > MAX_PAGE_SCRIPT_CHARS) break;
+            let name = basename(String(item.name || "script.js")).replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 80) || "script.js";
+            if (!/\.[a-z0-9]+$/i.test(name)) name += ".js";
+            scripts.push({ name, code });
+            total += code.length;
+          }
+          return scripts;
+        }
+        function uniqueScriptName(name, used) {
+          let base = basename(String(name || "script.js")).replace(/[^A-Za-z0-9._-]+/g, "_") || "script.js";
+          if (!/\.[a-z0-9]+$/i.test(base)) base += ".js";
+          let candidate = base;
+          let counter = 2;
+          while (used.has(candidate.toLowerCase())) {
+            const index = base.lastIndexOf(".");
+            const ext = index > 0 ? base.slice(index) : "";
+            candidate = (ext ? base.slice(0, index) : base) + "-" + counter++ + ext;
+          }
+          used.add(candidate.toLowerCase());
+          return candidate;
+        }
+        function buildDocument({ title, css, html, mode, cssHref, scripts }) {
           const safeTitle = escapeHtml(title || "My Website");
           const href = String(cssHref || "styles.css").replace(/"/g, "&quot;");
           const styleBlock = mode === "single" ? "<style>\n" + css + "\n</style>" : '<link rel="stylesheet" href="' + href + '">';
-          return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + safeTitle + "</title>\n" + styleBlock + "\n</head>\n<body>\n" + html + "\n</body>\n</html>\n";
+          const scriptBlock = (Array.isArray(scripts) ? scripts : []).map((script) => {
+            if (script && script.src) return '<script src="' + String(script.src).replace(/"/g, "&quot;") + '"><\/script>';
+            const code = String(script && script.code || "").replace(/<\/script/gi, "<\\/script");
+            return code ? "<script>\n" + code + "\n<\/script>" : "";
+          }).filter(Boolean).join("\n");
+          return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + safeTitle + "</title>\n" + styleBlock + "\n</head>\n<body>\n" + html + "\n" + (scriptBlock ? scriptBlock + "\n" : "") + "</body>\n</html>\n";
         }
         const EXT_BY_MIME = {
           "image/png": "png",
@@ -1318,7 +1375,13 @@
           const mode = payload && payload.mode === "single" ? "single" : "folder";
           if (mode === "single") {
             const page = pages[0];
-            const document2 = buildDocument({ title: page.title, css: page.css, html: page.html, mode: "single" });
+            const document2 = buildDocument({
+              title: page.title,
+              css: page.css,
+              html: page.html,
+              mode: "single",
+              scripts: (page.scripts || []).map((script) => ({ code: script.code }))
+            });
             const filename = slugify(page.title) + ".html";
             const saved = await saveBlob(new Blob([document2], { type: "text/html;charset=utf-8" }), filename, {
               description: "HTML file",
@@ -1331,11 +1394,26 @@
           try {
             const { map, missing, copied, records, blobFiles } = await buildFolderAssets(pages);
             const files = {};
+            const usedScriptNames = /* @__PURE__ */ new Set();
             for (const page of pages) {
               const html = rewriteUrls(page.html, map);
               const css = rewriteUrls(page.css, map);
               const cssHref = page.filename === "index.html" ? "styles.css" : page.filename.replace(/\.html?$/i, ".css");
-              const document2 = buildDocument({ title: page.title, css, html, mode: "folder", cssHref });
+              const scriptSrcs = [];
+              for (const script of page.scripts || []) {
+                const name = uniqueScriptName(script.name, usedScriptNames);
+                const scriptPath = "assets/" + name;
+                files[scriptPath] = strToU8(script.code);
+                scriptSrcs.push(scriptPath);
+              }
+              const document2 = buildDocument({
+                title: page.title,
+                css,
+                html,
+                mode: "folder",
+                cssHref,
+                scripts: scriptSrcs.map((src) => ({ src }))
+              });
               files[page.filename] = strToU8(document2);
               files[cssHref] = strToU8(css);
             }
