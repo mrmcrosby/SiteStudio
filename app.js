@@ -65010,6 +65010,24 @@ img{max-width:100%}
         } catch {
         }
       }
+      async function persistSessionNow(reason) {
+        if (!editor) return false;
+        try {
+          let stored = null;
+          for (let attempt = 0; attempt < 100; attempt++) {
+            stored = await editor.store();
+            if (stored) break;
+            await new Promise((resolve) => setTimeout(resolve, 75));
+          }
+          if (!stored) throw new Error("Autosave stayed busy");
+          crashBreadcrumb("Session saved" + (reason ? ": " + reason : ""));
+          return true;
+        } catch (error) {
+          console.warn("Could not save the current session", error);
+          toast("Autosave could not save this change. Use Save to keep a backup.", "warn", 8e3);
+          return false;
+        }
+      }
       function setupCrashReporting() {
         const report = (payload) => {
           try {
@@ -66301,11 +66319,13 @@ ${html2}`);
           aiPreviewApplied = false;
           clearAiResult();
           toast("AI changes kept.", "ok", 3e3);
+          persistSessionNow("AI changes kept");
           return;
         }
         if (applyAiToCanvas()) {
           clearAiResult();
           toast("AI changes applied.", "ok", 3500);
+          persistSessionNow("AI changes applied");
         }
       }
       function discardAiResult() {
@@ -66316,6 +66336,7 @@ ${html2}`);
         }
         clearAiResult();
         toast("AI preview discarded.", "ok", 3e3);
+        persistSessionNow("AI preview discarded");
       }
       function removeAiTarget() {
         if (aiPreviewApplied) {
@@ -66336,6 +66357,7 @@ ${html2}`);
         clearAiResult();
         updateAiContext();
         toast("Selected element removed. Undo is available.", "ok", 3500);
+        persistSessionNow("AI removed selection");
       }
       function clearAiResult() {
         aiResultText = "";
@@ -66606,6 +66628,7 @@ ${html2}`);
         if (!silent) {
           toast("Started a blank site.", "ok");
           crashBreadcrumb("Started a blank site");
+          persistSessionNow("Started a blank site");
         }
       }
       function switchSidePanel(panel) {
@@ -68590,6 +68613,7 @@ ${html2}`);
           renderPages();
           toast(`Loaded \u201C${template.name}\u201D.`, "ok");
           crashBreadcrumb("Template loaded: " + template.name);
+          persistSessionNow("Template loaded");
         } catch (error) {
           console.error("Could not load template", error);
           if (previous) {
@@ -68698,6 +68722,12 @@ ${html2}`);
             });
             if (parsed.warnings && parsed.warnings.length) warnings.push(...parsed.warnings);
           }
+          try {
+            const oldAssets = Array.from(editor.AssetManager.getAll() || []);
+            oldAssets.forEach((asset) => editor.AssetManager.remove(asset));
+          } catch (error) {
+            console.warn("Could not clear the old asset library", error);
+          }
           const existing = editor.Pages.getAll();
           existing.slice(1).forEach((page) => editor.Pages.remove(page));
           let home = editor.Pages.getAll()[0];
@@ -68724,6 +68754,7 @@ ${html2}`);
           renderPages();
           syncTitleInput();
           fitCanvasSoon();
+          await persistSessionNow("Imported website folder");
           toast(`Imported ${imported.length} page${imported.length === 1 ? "" : "s"} from ${api.basename(root)}.`, "ok", 6500);
           if (warnings.length) toast(warnings[0], "warn", 9e3);
         } catch (error) {
@@ -68791,6 +68822,7 @@ ${html2}`);
           renderPages();
           toast("Imported " + api.basename(file), "ok", 5e3);
           crashBreadcrumb("Imported page: " + api.basename(file));
+          await persistSessionNow("Imported HTML file");
           if (imported.warnings && imported.warnings.length) {
             toast(imported.warnings[0], "warn", 8e3);
           }
@@ -68915,6 +68947,7 @@ ${html2}`);
           editor.UndoManager.clear();
           toast("Project opened.", "ok");
           crashBreadcrumb("Project opened");
+          persistSessionNow("Project opened");
           return true;
         } catch (error) {
           console.error("Open project failed", error);
@@ -68990,6 +69023,7 @@ ${html2}`);
           editor.setComponents(html2);
           closeModal("code-modal");
           toast("Code applied.", "ok");
+          persistSessionNow("Code applied");
         } catch (error) {
           console.error("Could not apply code", error);
           try {
@@ -69455,9 +69489,14 @@ ${html2}`);
       function findSavedSession() {
         try {
           return Object.keys(localStorage).some((key) => {
-            if (!key.includes("site-studio")) return false;
             const value = localStorage.getItem(key) || "";
-            return value.length > 1200;
+            if (value.length <= 1200) return false;
+            try {
+              const parsed = JSON.parse(value);
+              return Boolean(parsed && typeof parsed === "object" && Array.isArray(parsed.pages) && parsed.pages.length);
+            } catch {
+              return false;
+            }
           });
         } catch {
           return false;
@@ -69735,6 +69774,48 @@ ${html2}`);
           const exported = await api.smokeExport({ pages: pages2, mode: "folder", silent: true });
           console.log("SMOKE_MULTI_EXPORT " + JSON.stringify(exported));
           await api.smokeCapture(exported.folder);
+          return;
+        }
+        if (scenario === "importsession") {
+          const wait2 = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          const folder = await api.smokeSiteFolder();
+          if (!folder) {
+            console.log("SMOKE_NO_FOLDER");
+            return;
+          }
+          editor.AssetManager.add({
+            src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect width='20' height='20' fill='%23ef4444'/%3E%3C/svg%3E",
+            name: "old-only.svg",
+            type: "image"
+          });
+          await importSiteProject(folder.root, folder.files);
+          await wait2(500);
+          const sessionKey = Object.keys(localStorage).find((key) => {
+            try {
+              const value = JSON.parse(localStorage.getItem(key) || "null");
+              return Boolean(value && Array.isArray(value.pages));
+            } catch {
+              return false;
+            }
+          });
+          const storedData = sessionKey ? JSON.parse(localStorage.getItem(sessionKey) || "null") : null;
+          const storedText = storedData ? JSON.stringify(storedData) : "";
+          const live = {
+            pages: editor.Pages.getAll().length,
+            hasMeadow: pageHtml().includes("Meadow"),
+            stored: Boolean(storedData),
+            storedPages: storedData && Array.isArray(storedData.pages) ? storedData.pages.length : 0,
+            storedHasMeadow: storedText.includes("Meadow"),
+            oldAssetCleared: !editor.AssetManager.getAll().some((asset) => asset.get("name") === "old-only.svg")
+          };
+          let restored = { pages: 0, hasMeadow: false };
+          if (storedData) {
+            editor.loadProjectData(storedData);
+            initPageMeta();
+            await wait2(350);
+            restored = { pages: editor.Pages.getAll().length, hasMeadow: pageHtml().includes("Meadow") };
+          }
+          console.log("SMOKE_IMPORTSESSION " + JSON.stringify({ live, sessionKey, restored }));
           return;
         }
         if (scenario === "free") {

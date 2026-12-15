@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.5.0" src="https://img.shields.io/badge/version-1.5.0-6366f1">
+  <img alt="Version 1.5.1" src="https://img.shields.io/badge/version-1.5.1-6366f1">
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs-in%20the%20browser-0ea5e9">
   <img alt="Static hosting" src="https://img.shields.io/badge/hosting-static-10b981">
 </p>
@@ -91,6 +91,7 @@ Do not put an API key in `config.js`. It is public.
 
 - The current session autosaves in your browser using IndexedDB.
 - Autosave is per browser and per device.
+- Imports are snapshots, not live links to a folder. After changing files outside Site Studio, choose **Import -> Website folder** again. The new import replaces the old pages and image library and is saved straight away.
 - Use **Save** to download a `.gjs` project, and **Open** to move it to another device.
 - Images and uploaded fonts are stored inside the project file.
 - Browser storage is larger than local storage but still finite. If it fills up, save a project file before closing the tab.
@@ -158,4 +159,4 @@ Both editions share the same version and feature updates. The desktop build is d
 - [fflate](https://github.com/101arrowz/fflate) for building website ZIP files in the browser.
 - Google Fonts for the optional web font list.
 
-Site Studio Web is version **1.5.0**.
+Site Studio Web is version **1.5.1**.

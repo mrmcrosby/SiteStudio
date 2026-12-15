@@ -995,6 +995,9 @@
         async function prepareFolder(fileList) {
           const entries = [];
           const files = Array.from(fileList || []);
+          state.files.clear();
+          state.dataUrls.clear();
+          state.importLabel = "";
           if (files.length > FOLDER_FILE_LIMIT) {
             return { error: "That folder has too many files to import safely (over " + FOLDER_FILE_LIMIT + ")." };
           }
@@ -1603,7 +1606,7 @@
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 12e3);
             try {
-              const response = await fetch(url, { signal: controller.signal, mode: "cors" });
+              const response = await fetch(url, { signal: controller.signal, mode: "cors", cache: "no-store" });
               if (!response.ok) return null;
               const text = await response.text();
               if (text.length > MAX_TEXT_FILE_BYTES) return null;
