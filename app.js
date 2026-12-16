@@ -69131,16 +69131,26 @@ ${html2}`);
       }
       async function openProject() {
         if (!editor) return;
+        showLoading("Opening project...");
+        await new Promise((resolve) => setTimeout(resolve, 30));
         let result;
         try {
           result = await api.openProject();
         } catch (error) {
+          hideLoading();
           console.error("Could not read project file", error);
           toast("Could not open that project: " + (error && error.message ? error.message : "the file could not be read."), "error", 1e4);
           return;
         }
-        if (!result) return;
-        loadProjectFromText(result.data);
+        if (!result) {
+          hideLoading();
+          return;
+        }
+        try {
+          loadProjectFromText(result.data);
+        } finally {
+          hideLoading();
+        }
       }
       function openCode() {
         if (!editor) return;

@@ -766,9 +766,9 @@
         "use strict";
         document.documentElement.classList.add("site-studio-web");
         const MB = 1024 * 1024;
-        const MAX_TEXT_FILE_BYTES = 16 * MB;
-        const MAX_PROJECT_FILE_BYTES = 60 * MB;
-        const MAX_PROJECT_SAVE_BYTES = 80 * MB;
+        const MAX_TEXT_FILE_BYTES = 64 * MB;
+        const MAX_PROJECT_FILE_BYTES = 512 * MB;
+        const MAX_PROJECT_SAVE_BYTES = 512 * MB;
         const MAX_AI_OUTPUT_CHARS = 25e4;
         const FOLDER_ASSET_LIMIT = 96 * MB;
         const FOLDER_FILE_LIMIT = 4e3;

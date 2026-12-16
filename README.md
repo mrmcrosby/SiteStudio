@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 1.5.2" src="https://img.shields.io/badge/version-1.5.2-6366f1">
+  <img alt="Version 1.5.3" src="https://img.shields.io/badge/version-1.5.3-6366f1">
   <img alt="Runs in the browser" src="https://img.shields.io/badge/runs-in%20the%20browser-0ea5e9">
   <img alt="Static hosting" src="https://img.shields.io/badge/hosting-static-10b981">
 </p>
@@ -162,4 +162,4 @@ Both editions share the same version and feature updates. The desktop build is d
 - [fflate](https://github.com/101arrowz/fflate) for building website ZIP files in the browser.
 - Google Fonts for the optional web font list.
 
-Site Studio Web is version **1.5.2**.
+Site Studio Web is version **1.5.3**.
